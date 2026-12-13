@@ -439,9 +439,12 @@
   <!-- Date navigator -->
   <div class="date-nav">
     <button onclick="changeDay(-1)">&#8249;</button>
-    <div class="date-nav-center">
+    <div class="date-nav-center" style="position:relative;cursor:pointer">
       <div class="date-nav-main" id="navDateMain"></div>
       <div class="date-nav-sub" id="navDateSub"></div>
+      <!-- 日付を押すとカレンダーが開く -->
+      <input type="date" id="navDatePicker" onchange="pickDate(this.value)" aria-label="日付を選ぶ"
+        style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0;margin:0;font-size:16px">
     </div>
     <button onclick="changeDay(1)">&#8250;</button>
   </div>
@@ -746,14 +749,16 @@ function render() {
   const dateStr = formatDate(currentDate);
 
   // 日付ナビ表示
+  const picker = document.getElementById('navDatePicker');
+  if (picker) picker.value = dateStr;
   if (currentTab === 'week') {
     const weekStart = getWeekStart(currentDate);
     const weekEnd = new Date(weekStart); weekEnd.setDate(weekStart.getDate() + 6);
     document.getElementById('navDateMain').textContent = `${formatDateJP(weekStart)} 〜 ${weekStart.getMonth()+1}月${weekEnd.getDate()}日`;
     document.getElementById('navDateSub').textContent = '今週';
   } else if (currentTab === 'all') {
-    document.getElementById('navDateMain').textContent = '全予約一覧';
-    document.getElementById('navDateSub').textContent = `全${reservations.length}件`;
+    document.getElementById('navDateMain').textContent = '今日以降の予約';
+    document.getElementById('navDateSub').textContent = `${reservations.filter(r => r.date >= getTodayStr()).length}件`;
   } else {
     document.getElementById('navDateMain').textContent = formatDateJP(currentDate);
     const isToday = dateStr === getTodayStr();
@@ -767,7 +772,8 @@ function render() {
     const weekEnd = new Date(weekStart); weekEnd.setDate(weekStart.getDate() + 6);
     targetRes = reservations.filter(r => r.date >= formatDate(weekStart) && r.date <= formatDate(weekEnd));
   } else if (currentTab === 'all') {
-    targetRes = [...reservations];
+    // 過去の予約は出さない（今日以降のみ）
+    targetRes = reservations.filter(r => r.date >= getTodayStr());
   } else {
     targetRes = reservations.filter(r => r.date === dateStr);
   }
@@ -868,6 +874,14 @@ function renderSeatMap(dateStr) {
 }
 
 // ===== NAVIGATION =====
+// カレンダーで選んだ日付を表示する
+function pickDate(v) {
+  if (!v) return;
+  const p = v.split('-').map(Number);
+  currentDate = new Date(p[0], p[1] - 1, p[2]);
+  render();
+}
+
 function changeDay(dir) {
   currentDate.setDate(currentDate.getDate() + dir);
   render();
