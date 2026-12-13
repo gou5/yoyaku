@@ -500,6 +500,7 @@
     .time-grid { grid-template-columns: repeat(2, 1fr); }
   }
 </style>
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 </head>
 <body>
 
@@ -581,7 +582,7 @@
       <div class="field">
         <label>ご予約確認の受け取り方<span class="req">*</span></label>
         <div class="contact-choice">
-          <label class="contact-opt"><input type="radio" name="contactWay" value="line" onchange="onContactWay()"> <span><strong>LINEで受け取る</strong><small>予約後にLINEで内容を送っていただきます</small></span></label>
+          <label class="contact-opt"><input type="radio" name="contactWay" value="line" onchange="onContactWay()"> <span><strong>LINEで受け取る</strong><small>LINEの画面で「許可する」を押すだけ。ご予約確定のご連絡がLINEに届きます</small></span></label>
           <label class="contact-opt"><input type="radio" name="contactWay" value="mail" onchange="onContactWay()"> <span><strong>メールで受け取る</strong><small>確認メールをお送りします</small></span></label>
         </div>
       </div>
@@ -1022,8 +1023,116 @@ async function submitAndLine() {
   btn.textContent = 'LINEで予約を送信する';
 }
 
+// ===== LINEで受け取る（LINEログインで本人確認し、お店からLINEで確定連絡を送れるようにする） =====
+const LIFF_ID = '1656084208-FDrmq7fG';
+const PENDING_KEY = 'hamajiPendingReservation';
+const LINE_ADD_URL = 'https://line.me/R/ti/p/@757vbcor';
+
+function savePending(payload) {
+  try { localStorage.setItem(PENDING_KEY, JSON.stringify({ payload, t: Date.now() })); } catch (e) {}
+}
+function loadPending() {
+  try {
+    const v = JSON.parse(localStorage.getItem(PENDING_KEY) || 'null');
+    if (v && v.payload && Date.now() - v.t < 30 * 60 * 1000) return v.payload;
+  } catch (e) {}
+  return null;
+}
+function clearPending() { try { localStorage.removeItem(PENDING_KEY); } catch (e) {} }
+
+function showLineComplete(friend, title, msg) {
+  const lb = document.getElementById('lineSendBtn');
+  document.getElementById('lineHelp').style.display = 'none';
+  document.getElementById('completeIcon').textContent = title ? '!' : '✓';
+  document.getElementById('completeTitle').textContent = title || 'ご予約を受け付けました';
+  const m = document.getElementById('completeMsg');
+  m.textContent = '';
+  if (msg) {
+    m.textContent = msg;
+  } else if (friend) {
+    m.append('お店で内容を確認し、LINEで「ご予約確定」のご連絡をいたします。', document.createElement('br'), 'しばらくお待ちください。');
+  } else {
+    const st = document.createElement('strong');
+    st.style.color = '#c0392b';
+    st.textContent = 'はまじのLINEを友だち追加してください。';
+    m.append('ご予約は受け付けました。', document.createElement('br'), st, document.createElement('br'), '友だち追加がないと、ご予約確定のLINEが届きません。');
+    lb.href = LINE_ADD_URL;
+    lb.textContent = 'はまじのLINEを友だち追加する';
+    lb.setAttribute('style', lb.getAttribute('data-style'));
+  }
+  showPage(4);
+}
+
+async function sendLineReservation(payload) {
+  const idToken = liff.getIDToken();
+  if (!idToken) throw new Error('LINEの確認ができませんでした');
+  let friend = true;
+  try { friend = (await liff.getFriendship()).friendFlag; } catch (e) {}
+  const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify({ ...payload, idToken }) });
+  const data = await res.json();
+  clearPending();
+  if (data.success) {
+    showLineComplete(friend);
+  } else {
+    showLineComplete(true, 'ご予約できませんでした', (data.error || 'エラーが発生しました') + '。お手数ですが、別の日時を選ぶか、お電話（0566-91-6090）でご予約ください。');
+  }
+}
+
+async function startLineReservation(payload, btn) {
+  btn.disabled = true;
+  btn.textContent = 'LINEに移動しています...';
+  savePending(payload);
+  try {
+    await liff.init({ liffId: LIFF_ID });
+    if (!liff.isLoggedIn()) {
+      liff.login({ redirectUri: location.origin + location.pathname + '?resume=1&from=' + encodeURIComponent(SOURCE) });
+      return;
+    }
+    await sendLineReservation(payload);
+  } catch (err) {
+    console.error(err);
+    alert('LINEにつながりませんでした。お手数ですが「メールで受け取る」を選ぶか、お電話（0566-91-6090）でご予約ください。');
+  }
+  btn.disabled = false;
+  btn.textContent = 'この内容で予約する';
+}
+
+// LINEの確認から戻ってきたとき、入力していた予約を送る
+async function resumeLineReservation() {
+  const payload = loadPending();
+  if (!payload) return false;
+  document.getElementById('completeIcon').textContent = '…';
+  document.getElementById('completeTitle').textContent = 'ご予約を送信しています';
+  document.getElementById('completeMsg').textContent = 'そのままお待ちください。';
+  showPage(4);
+  try {
+    await liff.init({ liffId: LIFF_ID });
+    if (!liff.isLoggedIn()) throw new Error('LINEの確認ができませんでした');
+    await sendLineReservation(payload);
+  } catch (err) {
+    console.error(err);
+    clearPending();
+    showLineComplete(true, 'ご予約できませんでした', 'LINEの確認ができませんでした。お手数ですが、もう一度ご予約いただくか、お電話（0566-91-6090）でご予約ください。');
+  }
+  return true;
+}
+
 async function submitReservation() {
   const btn = document.querySelector('#page3 .btn-primary');
+  if (getContactWay() === 'line') {
+    return startLineReservation({
+      action: 'add',
+      date: formatDateKey(state.selectedDate),
+      time: state.selectedTime,
+      seat: state.selectedSeat,
+      people: state.people,
+      name: document.getElementById('guestName').value.trim(),
+      phone: document.getElementById('guestPhone').value.trim(),
+      email: '',
+      note: ('【確認方法】LINE ' + document.getElementById('guestNote').value.trim()).trim(),
+      source: SOURCE,
+    }, btn);
+  }
   btn.disabled = true;
   btn.textContent = '送信中...';
 
@@ -1098,6 +1207,9 @@ async function submitReservation() {
 // LINE以外の流入元はpage0（LINE登録促進）を表示
 // LINE登録はお客様の任意にする（最初の「LINE登録」画面は出さない）
 loadClosedDates();
+if (new URLSearchParams(location.search).get('resume') || new URLSearchParams(location.search).get('liff.state')) {
+  resumeLineReservation();
+}
 
 function startReservation() {
   loadClosedDates();
