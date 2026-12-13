@@ -1211,6 +1211,17 @@ async function submitReservation() {
 // LINE以外の流入元はpage0（LINE登録促進）を表示
 // LINE登録はお客様の任意にする（最初の「LINE登録」画面は出さない）
 loadClosedDates();
+// 公式LINEのメニューから来たお客様（from=line）は、確認方法の選択を出さずにLINEに決める
+if (SOURCE === 'line') {
+  const lineRadio = document.querySelector('input[name=contactWay][value=line]');
+  if (lineRadio) {
+    lineRadio.checked = true;
+    const box = lineRadio.closest('.field');
+    if (box) box.style.display = 'none';
+    onContactWay();
+    document.getElementById('lineNote').style.display = 'none';
+  }
+}
 (function () {
   const q = new URLSearchParams(location.search);
   if (q.get('liff.state')) {
