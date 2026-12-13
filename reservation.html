@@ -586,6 +586,9 @@
           <label class="contact-opt"><input type="radio" name="contactWay" value="mail" onchange="onContactWay()"> <span><strong>メールで受け取る</strong><small>確認メールをお送りします</small></span></label>
         </div>
       </div>
+      <div class="field" id="lineNote" style="display:none;font-size:0.78rem;line-height:1.8;color:#c0392b;background:#fdf3f2;border-radius:3px;padding:10px 12px">
+        LINEで予約を完了するには、はまじのLINEの<strong>友だち追加が必要</strong>です。友だち追加が不要な方は「メールで受け取る」を選ぶか、お電話（0566-91-6090）でご予約ください。
+      </div>
       <div class="field" id="emailField" style="display:none">
         <label>メールアドレス<span class="req">*</span></label>
         <input type="email" id="guestEmail" placeholder="example@gmail.com" oninput="validatePage2()">
@@ -917,6 +920,7 @@ function getContactWay() {
 
 function onContactWay() {
   document.getElementById('emailField').style.display = getContactWay() === 'mail' ? 'block' : 'none';
+  document.getElementById('lineNote').style.display = getContactWay() === 'line' ? 'block' : 'none';
   validatePage2();
 }
 
