@@ -361,7 +361,7 @@
     color: var(--yellow);
     border-radius: 0 4px 4px 0;
   }
-  .modal-actions { display: flex; gap: 8px; margin-top: 20px; }
+  .modal-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
   .modal-btn {
     flex: 1;
     padding: 11px;
@@ -822,6 +822,7 @@ function render() {
           </div>
           ${r.note ? `<div class="res-note">⚠ ${r.note}</div>` : ''}
           <div class="res-phone">${r.phone}</div>
+          ${r.line ? `<div class="res-phone" style="color:#06c755">● LINE連携あり</div>` : (String(r.note||'').indexOf('【確認方法】LINE') === 0 ? `<div class="res-phone" style="color:var(--red)">● LINEなし（電話で確認）</div>` : '')}
         </div>
         <div class="res-status">
           <div class="status-badge ${r.status}">${r.status === 'confirmed' ? '確認済' : r.status === 'pending' ? '未確認' : 'キャンセル'}</div>
@@ -1016,11 +1017,13 @@ function openDetailModal(r) {
     <div class="modal-row"><span class="label">人数</span><span class="value">${r.people}名</span></div>
     <div class="modal-row"><span class="label">電話番号</span><span class="value"><a href="tel:${r.phone}" style="color:var(--blue)">${r.phone}</a></span></div>
     <div class="modal-row"><span class="label">ステータス</span><span class="value">${statusLabels[r.status]}</span></div>
+    <div class="modal-row"><span class="label">LINE</span><span class="value">${r.line ? '<span style="color:#06c755">連携あり（LINEで送れます）</span>' : 'なし'}</span></div>
     ${r.note ? `<div class="modal-note">⚠ ${r.note}</div>` : ''}
   `;
   const actions = document.getElementById('modalActions');
   if (r.status !== 'cancelled') {
-    actions.innerHTML = `
+    actions.innerHTML = (r.line && r.status === 'pending' ? `
+      <button class="modal-btn confirm" style="background:#06c755;color:#fff;flex-basis:100%" onclick="lineConfirm('${r.id}', this)">✓ 確認済みにしてLINEで送る</button>` : '') + `
       <button class="modal-btn confirm" onclick="updateStatus('${r.id}', 'confirmed'); closeModal('detailModal')">✓ 確認済み</button>
       <button class="modal-btn close-btn" onclick="openEditModal('${r.id}'); closeModal('detailModal')">✏ 編集</button>
       <button class="modal-btn cancel-btn" onclick="confirmCancel('${r.id}')">キャンセル</button>
@@ -1029,6 +1032,31 @@ function openDetailModal(r) {
     actions.innerHTML = `<button class="modal-btn close-btn" onclick="closeModal('detailModal')">閉じる</button>`;
   }
   document.getElementById('detailModal').classList.add('open');
+}
+
+// 確認済みにして、お客様にLINEで「ご予約確定」を送る
+async function lineConfirm(id, btn) {
+  if (!confirm('お客様にLINEで「ご予約確定」のお知らせを送ります。よろしいですか？')) return;
+  btn.disabled = true;
+  btn.textContent = '送信中...';
+  try {
+    const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify({ action: 'lineConfirm', id }) });
+    const data = await res.json();
+    if (data.success) {
+      reservations = reservations.map(r => r.id === id ? { ...r, status: 'confirmed' } : r);
+      render();
+      closeModal('detailModal');
+      alert('LINEで送りました。');
+    } else {
+      alert('LINEで送れませんでした：' + (data.error || '') + '\nお電話で確認してください。');
+      btn.disabled = false;
+      btn.textContent = '✓ 確認済みにしてLINEで送る';
+    }
+  } catch (e) {
+    alert('通信エラーで送れませんでした。もう一度お試しください。');
+    btn.disabled = false;
+    btn.textContent = '✓ 確認済みにしてLINEで送る';
+  }
 }
 
 function confirmCancel(id) {
