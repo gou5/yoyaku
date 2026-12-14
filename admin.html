@@ -612,10 +612,11 @@
     <div class="form-row">
       <div class="form-field">
         <label>お席</label>
-        <select id="addSeat">
+        <select id="addSeat" onchange="updateAddPeople()">
           <option value="counter">カウンター</option>
           <option value="table4">テーブル4名</option>
           <option value="table6">テーブル6名</option>
+          <option value="table_both">テーブル両方（7〜10名）</option>
         </select>
       </div>
       <div class="form-field">
@@ -623,6 +624,7 @@
         <select id="addPeople">
           <option>1</option><option selected>2</option><option>3</option>
           <option>4</option><option>5</option><option>6</option>
+          <option>7</option><option>8</option><option>9</option><option>10</option>
         </select>
       </div>
     </div>
@@ -694,6 +696,17 @@ async function updateStatus(id, status) {
       body: JSON.stringify({ action: 'update', id, status }),
     });
   } catch (e) { console.error(e); }
+}
+
+const SEAT_RANGE = { counter:[1,7], table4:[3,4], table6:[4,6], table_both:[7,10] };
+function updateAddPeople() {
+  const sel = document.getElementById('addPeople');
+  const [mn, mx] = SEAT_RANGE[document.getElementById('addSeat').value];
+  const cur = parseInt(sel.value) || 2;
+  let h = '';
+  for (let i = mn; i <= mx; i++) h += '<option>' + i + '</option>';
+  sel.innerHTML = h;
+  sel.value = String(Math.min(Math.max(cur, mn), mx));
 }
 
 async function addReservation() {
@@ -1124,6 +1137,7 @@ async function saveEdit() {
 function openAddModal() {
   const today = getTodayStr();
   document.getElementById('addDate').value = today;
+  updateAddPeople();
   document.getElementById('addModal').classList.add('open');
 }
 
