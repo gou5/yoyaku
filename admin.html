@@ -1050,6 +1050,7 @@ function openDetailModal(r) {
   const actions = document.getElementById('modalActions');
   if (r.status !== 'cancelled') {
     actions.innerHTML = (r.line && r.status === 'pending' ? `
+      <textarea id="lineComment" rows="3" maxlength="300" placeholder="お客様への一言（任意）　例：お誕生日のデザートプレートをご用意してお待ちしております。" style="flex-basis:100%;width:100%;box-sizing:border-box;padding:10px;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:16px;font-family:inherit;line-height:1.6"></textarea>
       <button class="modal-btn confirm" style="background:#06c755;color:#fff;flex-basis:100%" onclick="lineConfirm('${r.id}', this)">✓ 確認済みにしてLINEで送る</button>` : '') + `
       <button class="modal-btn confirm" onclick="updateStatus('${r.id}', 'confirmed'); closeModal('detailModal')">✓ 確認済み</button>
       <button class="modal-btn close-btn" onclick="openEditModal('${r.id}'); closeModal('detailModal')">✏ 編集</button>
@@ -1063,11 +1064,13 @@ function openDetailModal(r) {
 
 // 確認済みにして、お客様にLINEで「ご予約確定」を送る
 async function lineConfirm(id, btn) {
-  if (!confirm('お客様にLINEで「ご予約確定」のお知らせを送ります。よろしいですか？')) return;
+  const cEl = document.getElementById('lineComment');
+  const comment = cEl ? cEl.value.trim() : '';
+  if (!confirm('お客様にLINEで「ご予約確定」のお知らせを送ります。' + (comment ? '\n\n【添える一言】\n' + comment : '') + '\n\nよろしいですか？')) return;
   btn.disabled = true;
   btn.textContent = '送信中...';
   try {
-    const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify({ action: 'lineConfirm', id }) });
+    const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify({ action: 'lineConfirm', id, comment }) });
     const data = await res.json();
     if (data.success) {
       reservations = reservations.map(r => r.id === id ? { ...r, status: 'confirmed' } : r);
